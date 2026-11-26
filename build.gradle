@@ -161,3 +161,46 @@ shadowJar {
 reobf {
     shadowJar {}
 }
+
+tasks.register('deployToSiegeGloryLibs', Copy) {
+    dependsOn 'jar'
+
+    from "$buildDir/libs"
+    include "recruits-1.20.1-1.15.0.jar"
+
+    into "C:/Users/elnac/Desktop/JUEGOS/siege_glory/libs"
+
+    doLast {
+        println "[Recruits] Jar normal copiado a SiegeGlory/libs."
+    }
+}
+
+tasks.register('deployToTestServer', Copy) {
+    dependsOn 'shadowJar'
+
+    doFirst {
+        delete fileTree("C:/dev/siege-glory-test-server/mods") {
+            include "recruits-1.20.1-*.jar"
+        }
+    }
+
+    from "$buildDir/libs"
+    include "recruits-1.20.1-1.15.0-all.jar"
+
+    into "C:/dev/siege-glory-test-server/mods"
+
+    doLast {
+        println "[Recruits] Jar -all copiado al servidor de pruebas."
+    }
+}
+
+
+
+tasks.register('deployAllLocal') {
+    dependsOn 'build'
+    finalizedBy 'deployToSiegeGloryLibs', 'deployToTestServer'
+
+    doLast {
+        println "[Recruits] Build completo. Desplegando jars locales..."
+    }
+}

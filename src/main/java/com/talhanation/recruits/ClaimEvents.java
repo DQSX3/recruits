@@ -42,6 +42,8 @@ import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
+import net.minecraft.world.level.ChunkPos;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -65,6 +67,55 @@ public class ClaimEvents {
 
         recruitsClaimManager = new RecruitsClaimManager();
         recruitsClaimManager.load(level);
+    }
+
+    @SubscribeEvent
+    public void onClaimUpdated(ClaimEvent.Updated event) {
+        if (event.getClaim() == null) return;
+
+        // Core Chunk inicial: se calcula al crear el claim o como reparación
+        // si un claim antiguo llega sin center.
+        if (event.isNew() || event.getClaim().getCenter() == null) {
+            ChunkPos center = calculateClaimCenter(event.getClaim());
+            if (center != null) {
+                event.getClaim().setCenter(center);
+            }
+        }
+    }
+
+    private static ChunkPos calculateClaimCenter(RecruitsClaim claim) {
+        if (claim == null || claim.getClaimedChunks().isEmpty()) return null;
+
+        int minX = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE;
+        int minZ = Integer.MAX_VALUE;
+        int maxZ = Integer.MIN_VALUE;
+
+        for (ChunkPos pos : claim.getClaimedChunks()) {
+            minX = Math.min(minX, pos.x);
+            maxX = Math.max(maxX, pos.x);
+            minZ = Math.min(minZ, pos.z);
+            maxZ = Math.max(maxZ, pos.z);
+        }
+
+        double targetX = (minX + maxX) / 2.0;
+        double targetZ = (minZ + maxZ) / 2.0;
+
+        ChunkPos best = claim.getClaimedChunks().get(0);
+        double bestDistance = Double.MAX_VALUE;
+
+        for (ChunkPos pos : claim.getClaimedChunks()) {
+            double dx = pos.x - targetX;
+            double dz = pos.z - targetZ;
+            double distance = dx * dx + dz * dz;
+
+            if (distance < bestDistance) {
+                best = pos;
+                bestDistance = distance;
+            }
+        }
+
+        return best;
     }
 
     @SubscribeEvent

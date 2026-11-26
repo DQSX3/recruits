@@ -10,11 +10,33 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.world.level.ChunkPos;
 
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
+import net.minecraft.resources.ResourceLocation;
+
+import java.util.*;
 
 public class ClaimRenderer {
+
+    private static final ResourceLocation NODE_ICON_FOOD =
+            new ResourceLocation("recruits", "textures/gui/worldmap/nodes/carrot.png");
+
+    private static final ResourceLocation NODE_ICON_STONE =
+            new ResourceLocation("recruits", "textures/gui/worldmap/nodes/cobblestone.png");
+
+    private static final ResourceLocation NODE_ICON_GOLD =
+            new ResourceLocation("recruits", "textures/gui/worldmap/nodes/gold_nugget.png");
+
+    private static final ResourceLocation NODE_ICON_IRON =
+            new ResourceLocation("recruits", "textures/gui/worldmap/nodes/iron_pickaxe.png");
+
+    private static final ResourceLocation NODE_ICON_WOOD =
+            new ResourceLocation("recruits", "textures/gui/worldmap/nodes/wooden_axe.png");
+
+    /*
+     * Tus iconos son imágenes grandes tipo 1024x1024.
+     * Los dibujamos reducidos a tamaño de icono en el mapa.
+     */
+    private static final int NODE_ICON_TEXTURE_SIZE = 1024;
+    private static final int NODE_ICON_DRAW_SIZE = 16;
 
     public static void renderClaimsOverlay(GuiGraphics guiGraphics, RecruitsClaim selectedClaim, double offsetX, double offsetZ, double scale) {
         if (ClientManager.recruitsClaims.isEmpty()) return;
@@ -28,7 +50,15 @@ public class ClaimRenderer {
         }
 
         for (RecruitsClaim claim : ClientManager.recruitsClaims) {
+            renderCoreChunk(guiGraphics, claim, offsetX, offsetZ, scale);
+        }
+
+        for (RecruitsClaim claim : ClientManager.recruitsClaims) {
             renderClaimName(guiGraphics, claim, offsetX, offsetZ, scale);
+        }
+
+        for (RecruitsClaim claim : ClientManager.recruitsClaims) {
+            renderNodeType(guiGraphics, claim, offsetX, offsetZ, scale);
         }
 
         if (selectedClaim != null) {
@@ -47,6 +77,15 @@ public class ClaimRenderer {
         for (RecruitsClaim claim : ClientManager.recruitsClaims) {
             renderClaimPassiveOutline(guiGraphics, claim, offsetX, offsetZ, scale);
         }
+
+        for (RecruitsClaim claim : ClientManager.recruitsClaims) {
+            renderCoreChunk(guiGraphics, claim, offsetX, offsetZ, scale);
+        }
+
+        for (RecruitsClaim claim : ClientManager.recruitsClaims) {
+            renderNodeType(guiGraphics, claim, offsetX, offsetZ, scale);
+        }
+
 
         if (selectedClaim != null) {
             renderClaimSelectedOutline(guiGraphics, selectedClaim, offsetX, offsetZ, scale);
@@ -80,6 +119,43 @@ public class ClaimRenderer {
             boolean explored = adminCreative || tileManager.isChunkExplored(chunk);
             renderChunk(guiGraphics, chunk, explored ? factionFillColor : FOG_FILL_COLOR, offsetX, offsetZ, scale);
         }
+    }
+
+    private static void renderCoreChunk(GuiGraphics guiGraphics, RecruitsClaim claim, double offsetX, double offsetZ, double scale) {
+        if (claim == null || claim.getCenter() == null) return;
+        if (!claim.containsChunk(claim.getCenter())) return;
+
+        boolean explored = !ClientManager.configFogOfWarEnabled || isAdminCreative() || ChunkTileManager.getInstance().isChunkExplored(claim.getCenter());
+        if (!explored) return;
+
+        ChunkPos core = claim.getCenter();
+        double worldX = core.x * 16.0;
+        double worldZ = core.z * 16.0;
+
+        int x1 = (int) Math.floor(offsetX + worldX * scale);
+        int z1 = (int) Math.floor(offsetZ + worldZ * scale);
+        int x2 = (int) Math.floor(offsetX + (worldX + 16.0) * scale);
+        int z2 = (int) Math.floor(offsetZ + (worldZ + 16.0) * scale);
+
+        if (x2 <= x1) x2 = x1 + 1;
+        if (z2 <= z1) z2 = z1 + 1;
+
+        int width = x2 - x1;
+        int height = z2 - z1;
+        int size = Math.max(5, Math.min(width, height) / 2);
+        int thickness = Math.max(1, size / 5);
+
+        int centerX = x1 + width / 2;
+        int centerZ = z1 + height / 2;
+
+        int outerColor = 0xFFFFD700;
+        int innerColor = 0xFF000000;
+
+        // Cruz dorada con borde negro para que se vea sobre cualquier color de facción.
+        guiGraphics.fill(centerX - size / 2, centerZ - thickness - 1, centerX + size / 2, centerZ + thickness + 1, innerColor);
+        guiGraphics.fill(centerX - thickness - 1, centerZ - size / 2, centerX + thickness + 1, centerZ + size / 2, innerColor);
+        guiGraphics.fill(centerX - size / 2, centerZ - thickness, centerX + size / 2, centerZ + thickness, outerColor);
+        guiGraphics.fill(centerX - thickness, centerZ - size / 2, centerX + thickness, centerZ + size / 2, outerColor);
     }
 
     private static void renderChunk(GuiGraphics guiGraphics, ChunkPos chunk, int color, double offsetX, double offsetZ, double scale) {
@@ -198,20 +274,32 @@ public class ClaimRenderer {
         String name = explored ? claim.getName() : "???";
         int nameColor = explored ? 0xFFFFFF : 0x888888;
 
-        int minX = Integer.MAX_VALUE;
-        int maxX = Integer.MIN_VALUE;
-        int minZ = Integer.MAX_VALUE;
-        int maxZ = Integer.MIN_VALUE;
+        ChunkPos coreChunk = claim.getCenter();
 
-        for (ChunkPos pos : claim.getClaimedChunks()) {
-            minX = Math.min(minX, pos.x);
-            maxX = Math.max(maxX, pos.x);
-            minZ = Math.min(minZ, pos.z);
-            maxZ = Math.max(maxZ, pos.z);
+        double centerWorldX;
+        double centerWorldZ;
+
+        // Nombre del claim en el Core Chunk.
+        if (coreChunk != null && claim.containsChunk(coreChunk)) {
+            centerWorldX = coreChunk.getMinBlockX() + 8.0;
+            centerWorldZ = coreChunk.getMinBlockZ() + 8.0;
+        } else {
+            // Fallback: centro geométrico del claim.
+            int minX = Integer.MAX_VALUE;
+            int maxX = Integer.MIN_VALUE;
+            int minZ = Integer.MAX_VALUE;
+            int maxZ = Integer.MIN_VALUE;
+
+            for (ChunkPos pos : claim.getClaimedChunks()) {
+                minX = Math.min(minX, pos.x);
+                maxX = Math.max(maxX, pos.x);
+                minZ = Math.min(minZ, pos.z);
+                maxZ = Math.max(maxZ, pos.z);
+            }
+
+            centerWorldX = (minX + maxX + 1) * 16.0 / 2.0;
+            centerWorldZ = (minZ + maxZ + 1) * 16.0 / 2.0;
         }
-
-        double centerWorldX = (minX + maxX + 1) * 16.0 / 2.0;
-        double centerWorldZ = (minZ + maxZ + 1) * 16.0 / 2.0;
 
         double pixelX = offsetX + centerWorldX * scale;
         double pixelZ = offsetZ + centerWorldZ * scale;
@@ -224,13 +312,212 @@ public class ClaimRenderer {
         PoseStack pose = guiGraphics.pose();
         pose.pushPose();
 
-        pose.translate(pixelX - (textWidth * textScale) / 2.0, pixelZ - (textHeight * textScale) / 2.0, 0);
-
+        // Nombre debajo de la cruz del Core Chunk.
+        pose.translate(pixelX - (textWidth * textScale) / 2.0, pixelZ + (textHeight * textScale) * 0.9, 0);
         pose.scale(textScale, textScale, 1.0f);
 
         guiGraphics.drawString(font, name, 0, 0, nameColor, false);
 
         pose.popPose();
+    }
+
+    public static void renderNodeType(GuiGraphics guiGraphics, RecruitsClaim claim, double offsetX, double offsetZ, double scale) {
+        if (claim.getClaimedChunks().isEmpty() || scale < 1.0) return;
+
+        boolean explored = !ClientManager.configFogOfWarEnabled || isAdminCreative() || isClaimExplored(claim);
+        if (!explored) return;
+
+        Map<String, List<ChunkPos>> nodes = claim.getProductionNodeChunks();
+
+        if (nodes == null || nodes.isEmpty()) {
+            renderSingleNodeType(guiGraphics, claim, claim.getNodeType(), null, offsetX, offsetZ, scale, 0);
+            return;
+        }
+
+        Map<String, Integer> labelsPerChunk = new HashMap<>();
+
+        for (Map.Entry<String, List<ChunkPos>> entry : nodes.entrySet()) {
+            String nodeType = entry.getKey();
+            List<ChunkPos> chunks = entry.getValue();
+
+            if (chunks == null || chunks.isEmpty()) continue;
+
+            for (ChunkPos chunk : chunks) {
+                if (chunk == null || !claim.containsChunk(chunk)) continue;
+
+                String chunkKey = chunk.x + "," + chunk.z;
+                int indexInChunk = labelsPerChunk.getOrDefault(chunkKey, 0);
+                labelsPerChunk.put(chunkKey, indexInChunk + 1);
+
+                renderSingleNodeType(guiGraphics, claim, nodeType, chunk, offsetX, offsetZ, scale, indexInChunk);
+            }
+        }
+    }
+
+    private static void renderSingleNodeType(
+            GuiGraphics guiGraphics,
+            RecruitsClaim claim,
+            String nodeType,
+            ChunkPos nodeChunk,
+            double offsetX,
+            double offsetZ,
+            double scale,
+            int indexInChunk
+    ) {
+        double centerWorldX;
+        double centerWorldZ;
+
+        if (nodeChunk != null && claim.containsChunk(nodeChunk)) {
+            centerWorldX = nodeChunk.getMinBlockX() + 8.0;
+            centerWorldZ = nodeChunk.getMinBlockZ() + 8.0;
+        } else {
+            int minX = Integer.MAX_VALUE;
+            int maxX = Integer.MIN_VALUE;
+            int minZ = Integer.MAX_VALUE;
+            int maxZ = Integer.MIN_VALUE;
+
+            for (ChunkPos pos : claim.getClaimedChunks()) {
+                minX = Math.min(minX, pos.x);
+                maxX = Math.max(maxX, pos.x);
+                minZ = Math.min(minZ, pos.z);
+                maxZ = Math.max(maxZ, pos.z);
+            }
+
+            centerWorldX = (minX + maxX + 1) * 16.0 / 2.0;
+            centerWorldZ = (minZ + maxZ + 1) * 16.0 / 2.0;
+        }
+
+        double pixelX = offsetX + centerWorldX * scale;
+        double pixelZ = offsetZ + centerWorldZ * scale;
+
+        ResourceLocation icon = getNodeIcon(nodeType);
+
+        if (icon == null) {
+            renderGenericNodeText(guiGraphics, nodeType, pixelX, pixelZ, scale, indexInChunk);
+            return;
+        }
+
+        /*
+         * El icono escala con el zoom, pero con límite:
+         * - no desaparece al alejar
+         * - no se vuelve gigante al acercar
+         */
+        float iconScale = (float) Math.max(0.45, Math.min(0.85, scale / 1.4));
+
+        double iconScreenSize = NODE_ICON_DRAW_SIZE * iconScale;
+        double stackedOffset = indexInChunk * (iconScreenSize + 2.0);
+
+        PoseStack pose = guiGraphics.pose();
+        pose.pushPose();
+
+        pose.translate(
+                pixelX - iconScreenSize / 2.0,
+                pixelZ - iconScreenSize / 2.0 + stackedOffset,
+                0
+        );
+        pose.scale(iconScale, iconScale, 1.0f);
+
+        /*
+         * Dibuja una imagen 1024x1024 reducida a 16x16 en pantalla.
+         */
+        guiGraphics.blit(
+                icon,
+                0,
+                0,
+                NODE_ICON_DRAW_SIZE,
+                NODE_ICON_DRAW_SIZE,
+                0.0F,
+                0.0F,
+                NODE_ICON_TEXTURE_SIZE,
+                NODE_ICON_TEXTURE_SIZE,
+                NODE_ICON_TEXTURE_SIZE,
+                NODE_ICON_TEXTURE_SIZE
+        );
+
+        pose.popPose();
+    }
+
+    private static ResourceLocation getNodeIcon(String nodeType) {
+        if (nodeType == null) return null;
+
+        return switch (nodeType.toUpperCase()) {
+            case "IRON" -> NODE_ICON_IRON;
+            case "FOOD" -> NODE_ICON_FOOD;
+            case "WOOD" -> NODE_ICON_WOOD;
+            case "GOLD" -> NODE_ICON_GOLD;
+            case "STONE" -> NODE_ICON_STONE;
+
+            /*
+             * GENERIC se queda en texto plano, como pediste.
+             */
+            case "GENERIC" -> null;
+
+            default -> null;
+        };
+    }
+
+    private static void renderGenericNodeText(
+            GuiGraphics guiGraphics,
+            String nodeType,
+            double pixelX,
+            double pixelZ,
+            double scale,
+            int indexInChunk
+    ) {
+        Font font = Minecraft.getInstance().font;
+
+        String label = getNodeTypeLabel(nodeType);
+        int labelColor = getNodeTypeColor(nodeType);
+
+        float textScale = (float) Math.max(0.45, Math.min(0.75, scale / 1.65));
+
+        int textWidth = font.width(label);
+        int textHeight = font.lineHeight;
+
+        double stackedOffset = indexInChunk * (textHeight * textScale + 2.0);
+
+        PoseStack pose = guiGraphics.pose();
+        pose.pushPose();
+
+        pose.translate(
+                pixelX - (textWidth * textScale) / 2.0,
+                pixelZ + stackedOffset,
+                0
+        );
+
+        pose.scale(textScale, textScale, 1.0f);
+
+        guiGraphics.drawString(font, label, 0, 0, labelColor, false);
+
+        pose.popPose();
+    }
+
+    private static String getNodeTypeLabel(String nodeType) {
+        if (nodeType == null) return "[GENERIC]";
+
+        return switch (nodeType.toUpperCase()) {
+            case "IRON" -> "[MINA]";
+            case "FOOD" -> "[GRANJA]";
+            case "WOOD" -> "[MADERA]";
+            case "GOLD" -> "[ORO]";
+            case "STONE" -> "[PIEDRA]";
+            case "GENERIC" -> "[GENERICO]";
+            default -> "[" + nodeType.toUpperCase() + "]";
+        };
+    }
+
+    private static int getNodeTypeColor(String nodeType) {
+        if (nodeType == null) return 0xDDDDDD;
+
+        return switch (nodeType.toUpperCase()) {
+            case "IRON" -> 0xD8D8D8;
+            case "FOOD" -> 0x55FF55;
+            case "WOOD" -> 0xD49A5B;
+            case "GOLD" -> 0xFFD700;
+            case "STONE" -> 0xAAAAAA;
+            case "GENERIC" -> 0xCCCCCC;
+            default -> 0xFFFFFF;
+        };
     }
 
     public static int getClaimColor(RecruitsClaim claim) {

@@ -28,6 +28,14 @@ public class RecruitsClaim {
     public List<RecruitsFaction> defendingParties = new ArrayList<>();
     public List<RecruitsFaction> attackingParties = new ArrayList<>();
     public ChunkPos center;
+    private String nodeType = "GENERIC";
+    private ChunkPos nodeChunk;
+
+    // Nodos de producción visibles en el mapa.
+    // Clave: tipo de nodo, por ejemplo IRON, FOOD, WOOD.
+    // Valor: chunks donde aparece ese tipo de nodo.
+    private final Map<String, List<ChunkPos>> productionNodeChunks = new LinkedHashMap<>();
+
     public boolean isUnderSiege;
     public int health;
     /** Prozentuale Siege-Geschwindigkeit (0.0 = pausiert, 1.0 = normal, 2.0 = +100%). Serverseitig berechnet, zum Client synchronisiert. */
@@ -72,6 +80,59 @@ public class RecruitsClaim {
         if (!claimedChunks.contains(chunkPos)) {
             claimedChunks.add(chunkPos);
         }
+    }
+
+    public String getNodeType() {
+        return nodeType == null || nodeType.isBlank() ? "GENERIC" : nodeType;
+    }
+
+    public void setNodeType(String nodeType) {
+        this.nodeType = nodeType == null || nodeType.isBlank() ? "GENERIC" : nodeType;
+    }
+
+    public ChunkPos getNodeChunk() {
+        return nodeChunk;
+    }
+
+    public void setNodeChunk(ChunkPos nodeChunk) {
+        this.nodeChunk = nodeChunk;
+    }
+
+    public Map<String, List<ChunkPos>> getProductionNodeChunks() {
+        return productionNodeChunks;
+    }
+
+    public void setProductionNodeChunks(Map<String, List<ChunkPos>> nodes) {
+        this.productionNodeChunks.clear();
+
+        if (nodes == null || nodes.isEmpty()) {
+            return;
+        }
+
+        for (Map.Entry<String, List<ChunkPos>> entry : nodes.entrySet()) {
+            String type = entry.getKey();
+            List<ChunkPos> chunks = entry.getValue();
+
+            if (type == null || type.isBlank() || chunks == null || chunks.isEmpty()) {
+                continue;
+            }
+
+            List<ChunkPos> cleanChunks = new ArrayList<>();
+
+            for (ChunkPos chunk : chunks) {
+                if (chunk != null && !cleanChunks.contains(chunk)) {
+                    cleanChunks.add(chunk);
+                }
+            }
+
+            if (!cleanChunks.isEmpty()) {
+                this.productionNodeChunks.put(type.toUpperCase(Locale.ROOT), cleanChunks);
+            }
+        }
+    }
+
+    public void clearProductionNodeChunks() {
+        this.productionNodeChunks.clear();
     }
 
     public void removeChunk(ChunkPos chunkPos) {
@@ -168,6 +229,32 @@ public class RecruitsClaim {
         nbt.putBoolean("isAdmin", isAdmin);
         nbt.putBoolean("isUnderSiege", isUnderSiege);
         nbt.putBoolean("isRemoved", isRemoved);
+        nbt.putString("nodeType", getNodeType());
+
+        if (this.getNodeChunk() != null) {
+            nbt.putBoolean("hasNodeChunk", true);
+            nbt.putInt("nodeChunkX", this.getNodeChunk().x);
+            nbt.putInt("nodeChunkZ", this.getNodeChunk().z);
+        } else {
+            nbt.putBoolean("hasNodeChunk", false);
+        }
+
+        ListTag productionNodeList = new ListTag();
+
+        for (Map.Entry<String, List<ChunkPos>> entry : this.productionNodeChunks.entrySet()) {
+            String type = entry.getKey();
+
+            for (ChunkPos chunk : entry.getValue()) {
+                CompoundTag nodeTag = new CompoundTag();
+                nodeTag.putString("type", type);
+                nodeTag.putInt("x", chunk.x);
+                nodeTag.putInt("z", chunk.z);
+                productionNodeList.add(nodeTag);
+            }
+        }
+
+        nbt.put("productionNodeChunks", productionNodeList);
+
         // Claimed Chunks
         ListTag chunkList = new ListTag();
         for (ChunkPos pos : claimedChunks) {
@@ -178,8 +265,13 @@ public class RecruitsClaim {
         }
         nbt.put("chunks", chunkList);
 
-        nbt.putInt("centerX", this.getCenter().x);
-        nbt.putInt("centerZ", this.getCenter().z);
+        if (this.getCenter() != null) {
+            nbt.putBoolean("hasCenter", true);
+            nbt.putInt("centerX", this.getCenter().x);
+            nbt.putInt("centerZ", this.getCenter().z);
+        } else {
+            nbt.putBoolean("hasCenter", false);
+        }
         nbt.putInt("health", this.getHealth());
         nbt.putFloat("siegeSpeedPercent", this.getSiegeSpeedPercent());
 
@@ -221,6 +313,42 @@ public class RecruitsClaim {
         claim.isUnderSiege = nbt.getBoolean("isUnderSiege");
         claim.isRemoved = nbt.getBoolean("isRemoved");
 
+        if (nbt.contains("nodeType")) {
+            claim.setNodeType(nbt.getString("nodeType"));
+        } else {
+            claim.setNodeType("GENERIC");
+        }
+
+        if (nbt.contains("hasNodeChunk") && !nbt.getBoolean("hasNodeChunk")) {
+            claim.setNodeChunk(null);
+        } else if (nbt.contains("nodeChunkX") && nbt.contains("nodeChunkZ")) {
+            int nodeX = nbt.getInt("nodeChunkX");
+            int nodeZ = nbt.getInt("nodeChunkZ");
+            claim.setNodeChunk(new ChunkPos(nodeX, nodeZ));
+        }
+
+        Map<String, List<ChunkPos>> loadedProductionNodes = new LinkedHashMap<>();
+
+        if (nbt.contains("productionNodeChunks", Tag.TAG_LIST)) {
+            ListTag productionNodeList = nbt.getList("productionNodeChunks", Tag.TAG_COMPOUND);
+
+            for (Tag tag : productionNodeList) {
+                CompoundTag nodeTag = (CompoundTag) tag;
+
+                String type = nodeTag.getString("type");
+                int x = nodeTag.getInt("x");
+                int z = nodeTag.getInt("z");
+
+                if (type == null || type.isBlank()) continue;
+
+                loadedProductionNodes
+                        .computeIfAbsent(type.toUpperCase(Locale.ROOT), k -> new ArrayList<>())
+                        .add(new ChunkPos(x, z));
+            }
+        }
+
+        claim.setProductionNodeChunks(loadedProductionNodes);
+
         if (nbt.contains("chunks", Tag.TAG_LIST)) {
             ListTag chunkList = nbt.getList("chunks", Tag.TAG_COMPOUND);
             for (Tag tag : chunkList) {
@@ -231,9 +359,13 @@ public class RecruitsClaim {
             }
         }
 
-        int x = nbt.getInt("centerX");
-        int z = nbt.getInt("centerZ");
-        claim.setCenter(new ChunkPos(x, z));
+        if (nbt.contains("hasCenter") && !nbt.getBoolean("hasCenter")) {
+            claim.setCenter(null);
+        } else if (nbt.contains("centerX") && nbt.contains("centerZ")) {
+            int x = nbt.getInt("centerX");
+            int z = nbt.getInt("centerZ");
+            claim.setCenter(new ChunkPos(x, z));
+        }
 
         claim.setHealth(nbt.getInt("health"));
         claim.setSiegeSpeedPercent(nbt.getFloat("siegeSpeedPercent"));
