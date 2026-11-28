@@ -176,7 +176,8 @@ tasks.register('deployToSiegeGloryLibs', Copy) {
 }
 
 tasks.register('deployToTestServer', Copy) {
-    dependsOn 'shadowJar'
+    // reobfShadowJar: sin reobfuscar, el jar usa nombres de desarrollo y Forge no arranca (NoSuchFieldError)
+    dependsOn 'reobfShadowJar'
 
     doFirst {
         delete fileTree("C:/dev/siege-glory-test-server/mods") {
