@@ -205,7 +205,13 @@ public class WorldMapContextMenu {
 
                 guiGraphics.drawString(screen.getMinecraft().font, entry.text(), x + 8, entryY + 6, textColor);
 
-                if (!entry.stack.isEmpty()) {
+                // SiegeGlory: si la facción tiene chunks gratis, se muestran en vez del precio
+                int chunkCredits = ClientManager.ownFaction != null ? ClientManager.ownFaction.getChunkCredits() : 0;
+                if (entry.getTag().equals("bufferzone, chunk") && chunkCredits > 0) {
+                    String free = Component.translatable("gui.recruits.map.chunk_credits", chunkCredits).getString();
+                    guiGraphics.drawString(screen.getMinecraft().font, free,
+                            x + width - 6 - screen.getMinecraft().font.width(free), entryY + 6, 0xFF55FF55);
+                } else if (!entry.stack.isEmpty()) {
                     guiGraphics.renderFakeItem(entry.stack, x + width - 20, entryY + 1);
                     guiGraphics.renderItemDecorations(screen.getMinecraft().font, entry.stack, x + width - 20, entryY + 1);
                 }

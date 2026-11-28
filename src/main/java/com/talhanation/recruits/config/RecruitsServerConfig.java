@@ -84,6 +84,7 @@ public class RecruitsServerConfig {
     public static ForgeConfigSpec.BooleanValue CascadeThePriceOfClaims;
     public static ForgeConfigSpec.IntValue ClaimingCost;
     public static ForgeConfigSpec.IntValue ChunkCost;
+    public static ForgeConfigSpec.IntValue ChunksPerPayment;
     public static ForgeConfigSpec.IntValue SiegeClaimsRecruitsAmount;
     public static ForgeConfigSpec.IntValue SiegeClaimsConquerTime;
     public static ForgeConfigSpec.BooleanValue NobleVillagerNeedsVillagers;
@@ -788,6 +789,12 @@ public class RecruitsServerConfig {
                         \tdefault: 20""")
                 .worldRestart()
                 .defineInRange("ChunkCost", 15, 0, 1453);
+
+        ChunksPerPayment = BUILDER.comment("""
+                        SiegeGlory: how many chunks a faction can claim with a single ChunkCost payment.
+                        The remaining chunks are stored as faction credits and used before paying again.
+                        \tdefault: 5""")
+                .defineInRange("ChunksPerPayment", 5, 1, 64);
 
         CascadeThePriceOfClaims = BUILDER.comment("""
                         Should the price of claiming an area increase by the specified amount?

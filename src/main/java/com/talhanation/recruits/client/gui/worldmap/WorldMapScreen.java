@@ -9,6 +9,7 @@ import com.talhanation.recruits.Main;
 import com.talhanation.recruits.client.ClientManager;
 import com.talhanation.recruits.client.gui.widgets.DropDownMenu;
 import com.talhanation.recruits.compat.smallships.SmallShips;
+import com.talhanation.recruits.network.MessageClaimChunk;
 import com.talhanation.recruits.network.MessageDoPayment;
 import com.talhanation.recruits.network.MessageUpdateClaim;
 import com.talhanation.recruits.world.RecruitsClaim;
@@ -864,22 +865,19 @@ public class WorldMapScreen extends Screen {
             Main.SIMPLE_CHANNEL.sendToServer(new MessageUpdateClaim(newClaim));
         }
 
+        /**
+         * SiegeGlory: el servidor valida, cobra (o gasta un crédito de la facción) y amplía el claim.
+         * Ya no se recalcula el centro: el Core Chunk se queda donde está el estandarte.
+         */
         public void claimChunk() {
-            if (!canPlayerPay(ClientManager.configValueChunkCost, player)) return;
             if (!ClientManager.configValueIsClaimingAllowed) return;
             if (!isPlayerInOverworld()) return;
+            if (ownFaction == null || selectedChunk == null) return;
+            if (ownFaction.getChunkCredits() <= 0 && !canPlayerPay(ClientManager.configValueChunkCost, player)) return;
             RecruitsClaim neighborClaim = getNeighborClaim(selectedChunk);
-            if (neighborClaim == null) return;
+            if (neighborClaim == null || neighborClaim.getOwnerFaction() == null) return;
             if (!Objects.equals(ownFaction.getStringID(), neighborClaim.getOwnerFaction().getStringID())) return;
-            for (RecruitsClaim claim : ClientManager.recruitsClaims) {
-                if (claim.equals(neighborClaim)) {
-                    neighborClaim.addChunk(selectedChunk);
-                    recalculateCenter(neighborClaim);
-                    break;
-                }
-            }
-            Main.SIMPLE_CHANNEL.sendToServer(new MessageDoPayment(player.getUUID(), ClientManager.configValueChunkCost));
-            Main.SIMPLE_CHANNEL.sendToServer(new MessageUpdateClaim(neighborClaim));
+            Main.SIMPLE_CHANNEL.sendToServer(new MessageClaimChunk(selectedChunk));
         }
 
         @Nullable
@@ -958,8 +956,9 @@ public class WorldMapScreen extends Screen {
 
         private boolean isPlayerTooFar(ChunkPos pos){
             if (pos == null) return true;
-            int diffX = Math.abs(player.chunkPosition().x) - Math.abs(pos.x);
-            int diffZ = Math.abs(player.chunkPosition().z) - Math.abs(pos.z);
+            // Distancia real en chunks (antes restaba valores absolutos y fallaba al cruzar el eje 0)
+            int diffX = player.chunkPosition().x - pos.x;
+            int diffZ = player.chunkPosition().z - pos.z;
             return Math.abs(diffZ) > 4 || Math.abs(diffX) > 4;
         }
 
