@@ -25,6 +25,8 @@ public class RecruitsFaction {
     public int maxNPCs;
     public int maxNPCsPerPlayer = -1;
     private int biome = -1;
+    /** SiegeGlory: chunks que la facción puede reclamar sin pagar (bulk-claim). */
+    private int chunkCredits = 0;
 
     public RecruitsFaction(String stringID, String teamLeaderName, CompoundTag banner) {
         this.stringID = stringID;
@@ -39,6 +41,14 @@ public class RecruitsFaction {
 
     public CompoundTag getBanner() {
         return banner;
+    }
+
+    public int getChunkCredits() {
+        return chunkCredits;
+    }
+
+    public void setChunkCredits(int chunkCredits) {
+        this.chunkCredits = Math.max(0, chunkCredits);
     }
 
     public UUID getTeamLeaderUUID() {
@@ -211,6 +221,7 @@ public class RecruitsFaction {
         nbt.putInt("teamColor", this.teamColor);
         nbt.putInt("biome", this.biome);
         nbt.putInt("maxNPCsPerPlayer", this.maxNPCsPerPlayer);
+        nbt.putInt("chunkCredits", this.chunkCredits);
 
         return nbt;
     }
@@ -252,6 +263,7 @@ public class RecruitsFaction {
         team.setTeamColor(nbt.getInt("teamColor"));
         team.biome = nbt.getInt("biome");
         team.setMaxNPCsPerPlayer(nbt.getInt("maxNPCsPerPlayer"));
+        team.setChunkCredits(nbt.getInt("chunkCredits"));
         return team;
     }
 
